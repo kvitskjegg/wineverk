@@ -1,0 +1,6 @@
+/target/
+/vendor/
+/packaging/*.tar.gz
+*.rpm
+*.swp
+*~

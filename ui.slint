@@ -1,0 +1,267 @@
+import { ListView, ComboBox } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+export { Theme } from "theme.slint";
+component Label inherits Text { color: Theme.foreground; font-size: 14px; vertical-alignment: center; }
+component Muted inherits Label { color: Theme.muted; font-size: 12px; }
+component Action inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    in property <bool> navigation: false;
+    in property <bool> compact: false;
+    in property <color> label-color: Theme.foreground;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: root.compact ? 30px : 38px;
+    min-width: root.compact ? 72px : 100px;
+    background: selected ? Theme.active : touch.has-hover && enabled ? Theme.border : navigation ? Theme.sidebar : Theme.surface;
+    border-color: Theme.border; border-width: navigation && !selected ? 0px : 1px; border-radius: 6px;
+    Label { text: root.label; horizontal-alignment: root.navigation ? left : center; x: root.navigation ? 12px : 0px; width: parent.width - self.x; color: !root.enabled ? Theme.muted : root.selected ? Theme.accent : root.label-color; }
+    touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+component Field inherits Rectangle {
+    in-out property <string> value <=> entry.text;
+    in property <string> hint;
+    in property <bool> locked;
+    height: 36px; min-width: 110px; horizontal-stretch: 1;
+    background: Theme.surface; border-radius: 6px; border-width: 1px;
+    border-color: entry.has-focus ? Theme.accent : Theme.border;
+    clip: true;
+    Muted { x: 10px; height: parent.height; visible: entry.text == "" && !entry.has-focus; text: root.hint; }
+    entry := TextInput { x: 10px; width: parent.width - 20px; height: parent.height;
+        read-only: root.locked; single-line: true; vertical-alignment: center; font-size: 14px; color: Theme.foreground;
+        selection-background-color: Theme.active; selection-foreground-color: Theme.accent;
+    }
+}
+export component App inherits Window {
+    title: "WineVerk";
+    in property <bool> nn;
+    in property <int> language;
+    callback language-changed(int);
+    icon: @image-url("assets/wineverk.svg");
+    in property <string> system-version;
+    in property <string> checked-prefix;
+    in property <int> server-state: -1;
+    private property <int> state-now: root.checked-prefix == root.prefix ? root.server-state : -1;
+    preferred-width: 790px; min-width: 720px;
+    preferred-height: 550px; min-height: 530px;
+    background: Theme.background;
+    in-out property <string> prefix;
+    in-out property <string> program;
+    in-out property <string> runner;
+    in-out property <string> args;
+    in-out property <bool> gaming;
+    in property <string> status;
+    in property <bool> busy;
+    private property <bool> confirm;
+    callback action(string);
+    in property <[string]> choices;
+    in property <[string]> labels;
+    in property <[string]> paths;
+    in property <string> umu;
+    in-out property <int> runner-index;
+    in property <[string]> prefix-paths;
+    in property <[string]> prefix-labels;
+    in property <bool> scanning;
+    callback theme-changed(int);
+    private property <int> page;
+    private property <bool> proton: root.runner.ends-with("/proton") || root.runner == "proton";
+    private property <[string]> pages: [(root.nn ? "Programstart" : "Launcher"),(root.nn ? "Prefiks" : "Prefixes"),(root.nn ? "Køyremiljø" : "Runners"),(root.nn ? "Verktøy" : "Utilities"),(root.nn ? "Innstillingar" : "Settings")];
+    private property <int> frame;
+    Timer { interval: 100ms; running: root.busy; triggered => { root.frame = mod(root.frame + 1, 8); } }
+    VerticalLayout {
+        Rectangle { height: 55px; background: Theme.sidebar;
+            HorizontalLayout { padding-left: 20px; padding-right: 20px; spacing: 12px;
+                Image { source: @image-url("assets/wineverk.svg"); width: 34px; height: 34px; }
+                Label { text: "WineVerk"; font-size: 21px; font-weight: 700; }
+                Muted { text: "0.1.0-beta.3"; }
+                Rectangle { horizontal-stretch: 1; }
+                VerticalLayout { width: 260px; padding-top: 7px; padding-bottom: 7px;
+                    Muted { horizontal-alignment: right; text: "Linux Desktop Tools"; }
+                    Muted { horizontal-alignment: right; text: root.system-version; color: Theme.accent; overflow: elide; }
+                }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.border; }
+        HorizontalLayout {
+            Rectangle { width: 174px; background: Theme.sidebar;
+                VerticalLayout { padding: 12px; spacing: 6px;
+                    for title[i] in root.pages : Action {
+                        navigation: true; selected: root.page == i; label: title;
+                        enabled: !root.busy && !root.confirm; clicked => { root.page = i; if i == 1 { root.action("prefix-scan"); } }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    Muted { height: 24px; horizontal-alignment: center; text: root.state-now == 1 ? (root.nn ? "● Wine køyrer" : "● Wine running") : root.state-now == 0 ? (root.nn ? "○ Wine køyrer ikkje" : "○ No server detected") : (root.nn ? "Ukjend status" : "Status unknown"); color: root.state-now == 1 ? Theme.success : Theme.muted; }
+                    Action { label: (root.nn ? "Stopp Wine…" : "Stop Wine…"); enabled: root.state-now == 1 && !root.proton && !root.busy && !root.confirm;
+                        label-color: Theme.index == 2 ? #b32331 : #ff9191;
+                        clicked => { root.confirm = true; } }
+                }
+            }
+            Rectangle { width: 1px; background: Theme.border; }
+            VerticalLayout { padding: 22px; spacing: 10px;
+                Label { height: 28px; font-size: 20px; font-weight: 700; color: Theme.accent;
+                    text: root.confirm ? (root.nn ? "Stoppa Wine?" : "Stop Wine?") : root.pages[root.page]; }
+                if root.confirm : VerticalLayout { vertical-stretch: 0; spacing: 12px;
+                    Label { text: (root.nn ? "Vil du lukka alle Wine-program i dette prefikset?" : "Close all Wine applications in this prefix?"); }
+                    Label { text: root.prefix; wrap: word-wrap; color: Theme.accent; }
+                    Label { text: (root.nn ? "Ulagra endringar kan gå tapt." : "Unsaved changes may be lost."); }
+                    HorizontalLayout { spacing: 10px;
+                        Action { label: (root.nn ? "Avbryt" : "Cancel"); clicked => { root.confirm = false; } }
+                        Action { label: (root.nn ? "Stopp Wine" : "Stop Wine"); clicked => { root.confirm = false; root.action("stop"); } }
+                    }
+                }
+                if !root.confirm && root.page != 4 && root.page != 2 : VerticalLayout { vertical-stretch: 0; spacing: 6px;
+                    Muted { text: (root.nn ? "Wine-prefiks" : "Wine prefix"); height: 18px; }
+                    HorizontalLayout { spacing: 8px;
+                        Field { locked: root.busy; value <=> root.prefix; }
+                        if root.page == 0 : Rectangle {
+                            width: 40px; height: 36px; border-radius: 6px;
+                            background: arrow.has-hover ? Theme.active : Theme.surface;
+                            border-color: Theme.border; border-width: 1px;
+                            Label { text: root.scanning ? "…" : "▾"; font-size: 19px; horizontal-alignment: center; color: Theme.accent; }
+                            arrow := TouchArea { enabled: !root.busy && !root.scanning; clicked => { menu.show(); } }
+                            menu := PopupWindow {
+                                close-policy: close-on-click-outside;
+                                width: 410px; height: 36px + min(5, root.prefix-labels.length) * 50px;
+                                x: -370px; y: 38px;
+                                Rectangle { background: Theme.sidebar; border-width: 1px; border-color: Theme.border;
+                                    VerticalLayout { padding: 2px;
+                                        Muted { height: 32px; text: root.prefix-labels.length == 0 ? (root.nn ? "  Fann ingen prefiks. Bruk «Bla gjennom…»" : "  No prefixes found. Use Browse…") : (root.nn ? "  Kjende prefiks  (" : "  Known prefixes  (") + root.prefix-labels.length + ")"; }
+                                        ListView {
+                                            for name[i] in root.prefix-labels : Rectangle {
+                                                width: parent.width; height: 50px;
+                                                background: root.prefix == root.prefix-paths[i] ? Theme.active : choose.has-hover ? Theme.border : Theme.surface;
+                                                VerticalLayout { padding: 6px; spacing: 2px;
+                                                    Label { text: name; overflow: elide; color: root.prefix == root.prefix-paths[i] ? Theme.accent : Theme.foreground; }
+                                                    Muted { text: root.prefix-paths[i]; overflow: elide; }
+                                                }
+                                                choose := TouchArea { clicked => { root.prefix = root.prefix-paths[i]; menu.close(); } }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Action { width: 108px; label: (root.nn ? "Bla gjennom…" : "Browse…"); clicked => { root.action("folder"); } }
+                    }
+                }
+                if !root.confirm && root.page == 0 : VerticalLayout { vertical-stretch: 0; spacing: 9px;
+                    Muted { text: (root.nn ? "Windows-program" : "Windows application"); height: 18px; }
+                    HorizontalLayout { spacing: 8px;
+                        Field { locked: root.busy; value <=> root.program; hint: (root.nn ? "Vel ei .exe-fil" : "Choose an .exe file"); }
+                        Action { width: 108px; label: (root.nn ? "Bla gjennom…" : "Browse…"); clicked => { root.action("file"); } }
+                    }
+                    Field { locked: root.busy; value <=> root.args; hint: (root.nn ? "Startargument (valfritt)" : "Launch arguments (optional)"); }
+                    Muted { text: (root.nn ? "Køyremiljø" : "Runner"); height: 18px; }
+                    HorizontalLayout { spacing: 8px;
+                        ComboBox { height: 38px; model: root.labels; current-index <=> root.runner-index; enabled: !root.busy;
+                            selected(value) => { root.runner = root.choices[self.current-index]; } }
+                        Action { width: 156px; selected: root.gaming; label: root.gaming ? (root.nn ? "GameMode på" : "GameMode on") : (root.nn ? "GameMode av" : "GameMode off"); clicked => { root.gaming = !root.gaming; } }
+                    }
+                    Rectangle { height: 5px; }
+                    HorizontalLayout { spacing: 8px;
+                        Action { label: (root.nn ? "Profilar…" : "Profiles…"); clicked => { root.action("recent"); } }
+                        Action { label: (root.nn ? "Lagra som…" : "Save as…"); clicked => { root.action("save"); } }
+                        Action { label: (root.nn ? "Start" : "Launch"); selected: true; enabled: root.program != "" && root.runner != ""; clicked => { root.action("launch"); } }
+                    }
+                }
+                if !root.confirm && root.page == 1 : VerticalLayout { spacing: 8px;
+                    HorizontalLayout { height: 30px; spacing: 8px;
+                        Muted { horizontal-stretch: 1; text: root.scanning ? (root.nn ? "Leitar etter prefiks…" : "Looking for prefixes…") : (root.nn ? "Kjende prefiks  (" : "Known prefixes  (") + root.prefix-labels.length + ")"; }
+                        Action { width: 96px; compact: true; label: (root.nn ? "Søk på nytt" : "Rescan"); enabled: !root.scanning && !root.busy; clicked => { root.action("prefix-scan"); } }
+                    }
+                    ListView {
+                        for item[i] in root.prefix-labels : Rectangle {
+                            height: 50px; width: parent.width;
+                            background: root.prefix == root.prefix-paths[i] ? Theme.active : row-touch.has-hover ? Theme.border : Theme.surface;
+                            VerticalLayout { padding: 6px; spacing: 2px;
+                                Label { text: item; overflow: elide; color: root.prefix == root.prefix-paths[i] ? Theme.accent : Theme.foreground; }
+                                Muted { text: root.prefix-paths[i]; overflow: elide; }
+                            }
+                            row-touch := TouchArea { enabled: !root.busy && !root.scanning; clicked => { root.prefix = root.prefix-paths[i]; } }
+                        }
+                    }
+                    Muted { height: 18px; text: root.proton ? (root.nn ? "Vel Wine under Køyremiljø for å oppretta eit prefiks." : "Select Wine in Runners to create a prefix.") : (root.nn ? "Stopp Wine før du tek kopi. Gjenoppretting lagar ein ny kopi." : "Stop Wine before backing up. Restore creates a new copy."); }
+                    HorizontalLayout { height: 38px; spacing: 8px;
+                        Action { label: (root.nn ? "Nytt prefiks…" : "New prefix…"); enabled: !root.proton; clicked => { root.action("new"); } }
+                        Action { label: (root.nn ? "Ta kopi…" : "Backup…"); clicked => { root.action("backup"); } }
+                        Action { label: (root.nn ? "Gjenopprett…" : "Restore copy…"); clicked => { root.action("restore"); } }
+                    }
+                }
+                if !root.confirm && root.page == 2 : VerticalLayout { spacing: 9px;
+                    HorizontalLayout { height: 24px;
+                        Muted { text: (root.nn ? "Vel køyremiljø   ·   ★ Standard" : "Select a runner   ·   ★ Default"); }
+                        Muted { text: root.umu; horizontal-alignment: right; color: Theme.accent; }
+                    }
+                    ListView {
+                        for item[i] in root.labels : Rectangle {
+                            height: 56px; width: parent.width;
+                            background: root.runner-index == i ? Theme.active : pick.has-hover ? Theme.border : Theme.surface;
+                            VerticalLayout { padding: 7px; spacing: 2px;
+                                Label { text: item; overflow: elide; color: root.runner-index == i ? Theme.accent : Theme.foreground; }
+                                Muted { text: root.paths[i]; overflow: elide; }
+                            }
+                            pick := TouchArea { enabled: !root.busy; clicked => { root.runner-index = i; root.runner = root.choices[i]; } }
+                        }
+                    }
+                    Field { value: root.paths[root.runner-index]; locked: true; }
+                    HorizontalLayout { spacing: 8px;
+                        Action { label: (root.nn ? "Søk på nytt" : "Rescan"); clicked => { root.action("scan"); } }
+                        Action { label: (root.nn ? "Legg til…" : "Add runner…"); clicked => { root.action("custom"); } }
+                        Action { label: (root.nn ? "Bruk som standard" : "Set default"); clicked => { root.action("default"); } }
+                    }
+                }
+                if !root.confirm && root.page == 3 : VerticalLayout { vertical-stretch: 0; spacing: 12px;
+                    Muted { height: 18px; text: (root.nn ? "Køyremiljø" : "Runner"); }
+                    ComboBox { height: 38px; model: root.labels; current-index <=> root.runner-index; enabled: !root.busy;
+                            selected(value) => { root.runner = root.choices[self.current-index]; } }
+                    HorizontalLayout { height: 38px; spacing: 8px;
+                        Action { label: (root.nn ? "Wine-innstillingar" : "Wine configuration"); enabled: !root.proton; clicked => { root.action("winecfg"); } }
+                        Action { label: (root.nn ? "Oppgåvehandsamar" : "Task manager"); enabled: !root.proton; clicked => { root.action("taskmgr"); } }
+                    }
+                    HorizontalLayout { height: 38px; spacing: 8px;
+                        Action { label: (root.nn ? "Registerredigerar" : "Registry editor"); enabled: !root.proton; clicked => { root.action("regedit"); } }
+                        Action { label: (root.nn ? "Kontrollpanel" : "Control panel"); enabled: !root.proton; clicked => { root.action("control"); } }
+                    }
+                    HorizontalLayout { height: 38px; spacing: 8px;
+                        Action { label: (root.nn ? "Avinstaller program" : "Uninstaller"); enabled: !root.proton; clicked => { root.action("uninstaller"); } }
+                        Action { label: "Winetricks"; enabled: !root.proton; clicked => { root.action("winetricks"); } }
+                    }
+                    if root.proton : Muted { height: 40px; wrap: word-wrap; text: (root.nn ? "Vel Wine ovanfor for å bruka desse verktøya. Avslutt Proton-program frå sjølve programmet." : "Select a Wine runner above to use these tools. Close Proton applications from within the application."); }
+                }
+                if !root.confirm && root.page == 4 : VerticalLayout { vertical-stretch: 0; spacing: 12px;
+                        Label { text: root.nn ? "Språk" : "Language"; height: 20px; }
+                        HorizontalLayout { height: 38px; spacing: 8px;
+                            for lang[i] in ["System","Nynorsk","English"]: Action {
+                                label: lang; selected: root.language == i;
+                                enabled: !root.busy; clicked => { root.language-changed(i); }
+                            }
+                        }
+                        Label { text: (root.nn ? "Fargetema" : "Colour theme"); height: 24px; }
+                        for row in [0, 1]: HorizontalLayout { spacing: 12px;
+                            for col in [0, 1]: Rectangle { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; height: 86px; background: Theme.surface; border-radius: 6px; border-width: 2px; border-color: Theme.index == row * 2 + col ? Theme.accent : Theme.border;
+                                VerticalLayout { padding: 8px; spacing: 4px;
+                                    Rectangle { height: 48px; background: [#181d1b,#1b1723,#f3f5f7,#080808][row * 2 + col]; border-radius: 4px;
+                                        HorizontalLayout { padding: 6px; spacing: 6px;
+                                            Rectangle { width: 44px; background: [#1d2521,#241e30,#e6eaf0,#101010][row * 2 + col]; }
+                                            VerticalLayout { spacing: 6px; Rectangle { height: 14px; background: [#b8f477,#c0a5ff,#235e38,#a78bfa][row * 2 + col]; } Rectangle { background: [#222b26,#30283d,#ffffff,#181818][row * 2 + col]; } }
+                                        }
+                                    }
+                                    Label { text: ["SUSE Green", "Plasma Purple", (root.nn ? "Lyst" : "Light"), "Midnight Black"][row * 2 + col] + (Theme.index == row * 2 + col ? "  ✓" : ""); horizontal-alignment: center; height: 20px; }
+                                }
+                                TouchArea { clicked => { Theme.index = row * 2 + col; root.theme-changed(Theme.index); } }
+                            }
+                        }
+                }
+                if (root.page != 2 && root.page != 1) || root.confirm : Rectangle { vertical-stretch: 1; }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.border; }
+        Rectangle { height: 44px; background: Theme.sidebar;
+            HorizontalLayout { padding-left: 16px; padding-right: 16px; spacing: 10px;
+                if root.busy : Label { width: 22px; text: "◴"; color: Theme.accent; font-size: 21px; transform-rotation: root.frame * 45deg; }
+                Muted { text: root.status; color: Theme.accent; wrap: word-wrap; overflow: elide; horizontal-stretch: 1; }
+            }
+        }
+    }
+    if root.busy : TouchArea { }
+}

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=WineVerk
+Comment=Manage Wine and Proton with ease.
+Comment[nn]=Handter Wine og Proton og start Windows-program
+Exec=wineverk
+Icon=wineverk
+Terminal=false
+Categories=Utility;
